@@ -263,7 +263,7 @@ and so are the status names.
 | `*.go` | The API: `model.go` (names, limits, entries), `reader.go`, `pack.go`, `writer.go`, `callbacks.go` (the exported callbacks), `errors.go`, `cgo.go`, `memory.go` |
 | `callbacks_bridge.c` | The C callbacks that hand each entry to Go |
 | `clib_*.c` | One line each, compiling a vendored C source into the package: cgo builds only the C files of the package directory |
-| `clib_digest.h` | Generated: the vendored tag and a digest of `internal/clib`, so that a change there rebuilds the package |
+| `clib_digest.h` | Generated: the vendored tag and a digest of `internal/clib`, which a test holds the vendored tree to |
 | `internal/clib/` | The vendored rmdoc-lib: `src/`, `include/rmdoc/`, `miniz/`, its `LICENSE`, third-party notices, the Unicode data licence and the tag it was taken at in `VERSION` |
 | `scripts/update-clib.sh` | Re-vendors rmdoc-lib from a checkout, swapping the tree in whole and rewriting the digest: `scripts/update-clib.sh ../rmdoc-lib` |
 | `testdata/fuzz-seeds/` | Seeds for `FuzzReader`, the archives rmdoc-lib fuzzes from |
