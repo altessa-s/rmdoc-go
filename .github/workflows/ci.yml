@@ -62,6 +62,9 @@ jobs:
       - name: Test with full cgo pointer checks
         run: GOEXPERIMENT=cgocheck2 go test -count=1 ./...
 
+      - name: Test binding allocation failures
+        run: go test -tags=rmdoc_allocfail -run=TestBindingAllocationFailure -count=1 ./...
+
       - name: Fuzz the reader briefly
         run: go test -run='^$' -fuzz=FuzzReader -fuzztime=20s .
 

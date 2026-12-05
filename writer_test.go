@@ -175,3 +175,20 @@ func TestWriterAgreesWithPack(t *testing.T) {
 	}
 	sameFiles(t, written, inMemory)
 }
+
+func TestFinishedWriterArgumentErrors(t *testing.T) {
+	w, _ := create(t, rmdoc.CompressionStore, rmdoc.LayoutDevice)
+	if err := w.Add(rmdoc.File{Name: "a"}, rmdoc.CompressionDefault); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Finish(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("compression", func(t *testing.T) {
+		wantStatus(t, w.Add(rmdoc.File{Name: "b"}, rmdoc.Compression(3)), rmdoc.StatusArchiveFinished)
+	})
+	t.Run("source path", func(t *testing.T) {
+		wantStatus(t, w.AddFile("b", "bad\x00path"), rmdoc.StatusArchiveFinished)
+	})
+}

@@ -46,10 +46,22 @@ func (v *visit) fail(err error) {
 // invoke keeps a callback's panic or exit until C has stopped and released
 // its memory. Only the caller's code runs on the helper goroutine.
 func (v *visit) invoke(fn func()) bool {
-	returned, p := runCallback(fn)
-	v.panicked = p != nil
-	v.panicValue = p
-	v.exited = !returned && p == nil
+	var returned bool
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		func() {
+			defer func() { v.panicValue = recover() }()
+			fn()
+			returned = true
+		}()
+		// Recovery resumes here even with GODEBUG=panicnil=1. Goexit
+		// unwinds the whole goroutine and runs only its defers.
+		v.panicked = !returned
+	}()
+	<-done
+
+	v.exited = !returned && !v.panicked
 	return returned
 }
 
@@ -67,6 +79,10 @@ func (v *visit) raise() {
 // run calls C with a handle to v, deleting the handle afterwards and raising
 // any panic or exit of a callback.
 func (v *visit) run(call func(handle C.uintptr_t) C.rmd_status) C.rmd_status {
+	if v.body == nil && v.selectFn == nil {
+		return call(0)
+	}
+
 	liveHandles.Add(1)
 	h := cgo.NewHandle(v)
 	status := call(C.uintptr_t(h))
@@ -132,18 +148,4 @@ func rmdgoBody(handle C.uintptr_t, entry *C.rmd_entry, data *C.uint8_t, size C.s
 		return -1
 	}
 	return 0
-}
-
-// runCallback waits for fn on a separate goroutine so neither a panic nor
-// Goexit can unwind the C frames of the goroutine waiting for it.
-func runCallback(fn func()) (returned bool, panicValue any) {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer func() { panicValue = recover() }()
-		fn()
-		returned = true
-	}()
-	<-done
-	return returned, panicValue
 }

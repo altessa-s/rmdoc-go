@@ -6,7 +6,6 @@ package rmdoc
 
 /*
 #include <stdlib.h>
-#include <string.h>
 #include "rmdoc/rmdoc.h"
 
 // In callbacks_bridge.c.
@@ -52,21 +51,18 @@ type Reader struct {
 func OpenReader(data []byte, limits *Limits) (*Reader, error) {
 	var copied unsafe.Pointer
 	if len(data) > 0 {
-		copied = C.malloc(C.size_t(len(data)))
-		if copied == nil {
-			return nil, &Error{Status: StatusOutOfMemory, Message: "C memory for the archive"}
+		var err error
+		copied, err = allocC(C.size_t(len(data)), "the archive")
+		if err != nil {
+			return nil, err
 		}
+
 		copy(unsafe.Slice((*byte)(copied), len(data)), data)
 	}
 	in := C.rmd_bytes{bytes: (*C.uint8_t)(copied), size: C.size_t(len(data))}
-	var climits *C.rmd_limits
-	if limits != nil {
-		l := limits.toC()
-		climits = &l
-	}
 	var c *C.rmd_reader
 	var cerr C.rmd_error
-	if err := errorOf(C.rmd_reader_open(in, climits, &c, &cerr), &cerr); err != nil {
+	if err := errorOf(C.rmd_reader_open(in, limits.toC(), &c, &cerr), &cerr); err != nil {
 		C.free(copied)
 		return nil, err
 	}
@@ -88,14 +84,9 @@ func OpenReaderFile(path string, limits *Limits) (*Reader, error) {
 		return nil, err
 	}
 	defer freePath(cpath)
-	var climits *C.rmd_limits
-	if limits != nil {
-		l := limits.toC()
-		climits = &l
-	}
 	var c *C.rmd_reader
 	var cerr C.rmd_error
-	if err := errorOf(C.rmd_reader_open_file(cpath, climits, &c, &cerr), &cerr); err != nil {
+	if err := errorOf(C.rmd_reader_open_file(cpath, limits.toC(), &c, &cerr), &cerr); err != nil {
 		return nil, err
 	}
 	r, err := newReader(c, nil)
@@ -274,7 +265,11 @@ func (r *Reader) Unpack(selectFn func(Entry) bool) ([]File, error) {
 	}
 	files := make([]File, n)
 	for i, f := range unsafe.Slice(archive.files, n) {
-		if files[i].Name, err = goString(f.name, "name length"); err != nil {
+		// A full selection has the same order as the directory. Its names
+		// already have immutable Go copies that outlive the C reader.
+		if n == len(r.entries) {
+			files[i].Name = r.entries[i].Name
+		} else if files[i].Name, err = goString(f.name, "name length"); err != nil {
 			return nil, err
 		}
 		if files[i].Data, err = goBytes(f.data.bytes, f.data.size, "file size"); err != nil {

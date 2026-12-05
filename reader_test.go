@@ -34,6 +34,7 @@ func TestPackRefuses(t *testing.T) {
 	}{
 		{nil, rmdoc.StatusEmptyArchive},
 		{[]rmdoc.File{}, rmdoc.StatusEmptyArchive},
+		{make([]rmdoc.File, 1<<16), rmdoc.StatusArchiveTooLarge},
 		{[]rmdoc.File{{Name: "a/b/c"}}, rmdoc.StatusInvalidName},
 		{[]rmdoc.File{{Name: "x.rm"}, {Name: "x.rm"}}, rmdoc.StatusDuplicateName},
 		// Canonically equivalent: é precomposed, and e with a combining acute.
@@ -355,6 +356,27 @@ func TestSeedsRead(t *testing.T) {
 		_ = r.Close()
 		if err != nil || len(files) == 0 {
 			t.Errorf("%s: %d files, %v", filepath.Base(path), len(files), err)
+		}
+	}
+}
+
+func BenchmarkPackTooManyFiles(b *testing.B) {
+	files := make([]rmdoc.File, 1<<16)
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := rmdoc.Pack(files)
+		if !errors.Is(err, rmdoc.ErrArchiveTooLarge) {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkUnpackAll(b *testing.B) {
+	r := open(b, packed(b), nil)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := r.Unpack(nil); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

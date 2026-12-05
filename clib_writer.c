@@ -8,3 +8,9 @@
 
 #include "clib_digest.h"
 #include "internal/clib/src/rmd_writer.c"
+
+// The binding also validates arguments in Go. Use the writer's own state
+// so a failed write and a successful finish take the same precedence.
+bool rmdgo_writer_finished(const rmd_writer *w) {
+    return w->finished;
+}
