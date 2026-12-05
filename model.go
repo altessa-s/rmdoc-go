@@ -186,8 +186,9 @@ func entryFromC(e *C.rmd_entry) (Entry, error) {
 
 // ValidateName reports whether name may be stored in an archive of the given
 // layout: nonempty, well-formed UTF-8 of at most 65,535 bytes, free of control
-// and format characters and backslashes, and a safe relative path. It fails
-// with [ErrInvalidName], or [ErrInvalidArgument] for an unknown layout.
+// and format characters and backslashes, not led by a drive letter and a
+// colon, and a safe relative path. It fails with [ErrInvalidName], or
+// [ErrInvalidArgument] for an unknown layout.
 func ValidateName(name string, layout Layout) error {
 	var pin runtime.Pinner
 	defer pin.Unpin()
