@@ -109,7 +109,8 @@ type Error struct {
 	// len(Name) when the name was cut short.
 	NameLength int
 	// Actual and Limit are the value found and the bound it broke, for the
-	// failures of a limit.
+	// failures of a limit. For [ErrIO], Actual holds the POSIX errno or Win32
+	// error code, or zero when unavailable. Limit is zero for [ErrIO].
 	Actual, Limit uint64
 	// Err is what a callback failed with, for StatusCallback; nil otherwise.
 	Err error

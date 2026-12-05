@@ -209,8 +209,8 @@ func (r *Reader) DocumentIDs() ([]string, error) {
 // first called. A payload that fails its checksum or does not inflate stops
 // the walk, so body may have seen earlier entries when ForEach fails.
 //
-// The bytes body receives are valid only during the call: they are released
-// as it returns, so body must copy whatever it keeps. When body returns an
+// The bytes body receives are writable and valid only during the call.
+// The body must copy whatever it keeps. When body returns an
 // error, ForEach stops and fails with an *Error of [StatusCallback] that
 // unwraps to it. A panic in either function stops the walk and is raised
 // again from ForEach after C returns and the handle is deleted. A

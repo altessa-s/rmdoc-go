@@ -11,6 +11,7 @@ package rmdoc
 import "C"
 
 import (
+	"bytes"
 	"runtime"
 	"runtime/cgo"
 	"sync/atomic"
@@ -140,6 +141,12 @@ func rmdgoBody(handle C.uintptr_t, entry *C.rmd_entry, data *C.uint8_t, size C.s
 		v.fail(err)
 		return -1
 	}
+
+	// Stored bytes belong to the reader and may point into a read-only mapping.
+	if e.Method == C.RMD_STORE {
+		payload = bytes.Clone(payload)
+	}
+
 	if !v.invoke(func() { err = v.body(e, payload) }) {
 		return -1
 	}

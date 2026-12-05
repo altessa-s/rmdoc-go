@@ -5,7 +5,9 @@
 package rmdoc_test
 
 import (
+	"archive/zip"
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"testing"
@@ -65,6 +67,68 @@ func TestWriterRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameFiles(t, got, files)
+}
+
+func TestUTF8NameFlag(t *testing.T) {
+	files := []rmdoc.File{{Name: "café.rm", Data: []byte("ink")}}
+	check := func(t *testing.T, data []byte) {
+		t.Helper()
+
+		z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(z.File) != 1 {
+			t.Fatalf("got %d ZIP entries, want 1", len(z.File))
+		}
+
+		// archive/zip exposes central directory flags. Check the local header too.
+		const utf8Flag = 1 << 11
+		if !bytes.HasPrefix(data, []byte("PK\x03\x04")) || len(data) < 8 {
+			t.Fatal("missing local file header")
+		}
+		if flags := binary.LittleEndian.Uint16(data[6:8]); flags&utf8Flag == 0 {
+			t.Errorf("local flags %#x lack the UTF-8 bit", flags)
+		}
+		if flags := z.File[0].Flags; flags&utf8Flag == 0 {
+			t.Errorf("central flags %#x lack the UTF-8 bit", flags)
+		}
+
+		got, err := open(t, data, nil).Unpack(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sameFiles(t, got, files)
+	}
+
+	t.Run("Pack", func(t *testing.T) {
+		data, err := rmdoc.Pack(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, data)
+	})
+
+	t.Run("Writer", func(t *testing.T) {
+		w, path := create(t, rmdoc.CompressionStore, rmdoc.LayoutDevice)
+		if err := w.Add(files[0], rmdoc.CompressionDefault); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Finish(); err != nil {
+			t.Fatal(err)
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(t, data)
+	})
+}
+
+func TestWriterRefusesOwnOutput(t *testing.T) {
+	w, path := create(t, rmdoc.CompressionStore, rmdoc.LayoutDevice)
+	wantStatus(t, w.AddFile("page.rm", path), rmdoc.StatusInvalidArgument)
 }
 
 func TestWriterAddFile(t *testing.T) {

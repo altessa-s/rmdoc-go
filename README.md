@@ -94,7 +94,7 @@ fmt.Printf("%q\n", pages["a1b2/p1.rm"])
 then inflates, checksums and hands over one payload at a time. Skipped payloads are neither inflated nor checked. A payload that fails its CRC-32
 or does not inflate stops the walk, so the body may have seen earlier entries; a budget failure always comes before the first body call.
 
-The slice the body receives points into C memory released as the body returns: copy what you keep. When the body returns an error, `ForEach`
+The body may edit its slice during the call and must copy any bytes it keeps. When the body returns an error, `ForEach`
 stops and returns an `*Error` of `StatusCallback` that unwraps to it, so `errors.Is` and `errors.As` find your error. A panic in the selector or
 the body stops C and is raised again on the calling goroutine after C returns and the handle is deleted. `runtime.Goexit` (including
 `t.FailNow` in a test) stops C the same way and exits the calling goroutine after cleanup, running its deferred functions. The selector
@@ -229,7 +229,8 @@ Every failure is an `*Error` whose `Status` mirrors the C library's, matched wit
 `ErrDirectoryTooLarge`, `ErrNameTooLong`), `ErrZIP64Unsupported`, `ErrEncryptedEntry`, `ErrSpannedArchive` and `ErrCallback`.
 
 Beside the status, an `*Error` carries the C library's message, the entry `Name` it concerns (at most 255 bytes of it, with the full
-`NameLength`), the `Actual` value and `Limit` of a limit failure, and, for `StatusCallback`, the callback's own error in `Err`. A closed reader or
+`NameLength`), the `Actual` value and `Limit` of a limit failure, and, for `StatusCallback`, the callback's own error in `Err`.
+For `ErrIO`, `Actual` holds the POSIX errno or Win32 error code, or zero when unavailable. `Limit` is zero for `ErrIO`. A closed reader or
 writer answers `ErrInvalidArgument`. A count or a length the C library states and a Go `int` cannot hold is `ErrOutOfMemory`.
 
 ## Design
@@ -239,7 +240,7 @@ before the call returns. `Reader` and `Writer` are handles because the C library
 closed, and neither has a finalizer.
 
 **Borrowing is explicit.** C borrows the bytes of a reader until it is closed, so `OpenReader` gives it a C copy the reader owns. The payload of
-a `ForEach` callback is the one value that points into C memory, and only for the length of the call.
+a `ForEach` callback can point into C memory and is valid only for the length of the call.
 
 **Pinned, not copied, on the way in.** `Pack` and `Writer.Add` hand C the caller's names and bytes in place, pinned with `runtime.Pinner` for the
 length of the call; the array of records that points at them holds only pinned pointers. Paths cross as C strings, and a path holding a NUL byte
