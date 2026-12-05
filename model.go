@@ -123,8 +123,12 @@ func limitsFromC(l C.rmd_limits) Limits {
 	}
 }
 
-func (l *Limits) toC() C.rmd_limits {
-	return C.rmd_limits{
+func (l *Limits) toC() *C.rmd_limits {
+	if l == nil {
+		return nil
+	}
+
+	return &C.rmd_limits{
 		maximum_entry_count:           C.uint64_t(l.MaximumEntryCount),
 		maximum_entry_size:            C.uint64_t(l.MaximumEntrySize),
 		maximum_total_size:            C.uint64_t(l.MaximumTotalSize),

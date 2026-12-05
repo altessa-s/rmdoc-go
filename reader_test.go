@@ -5,6 +5,7 @@
 package rmdoc_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"errors"
 	"hash/crc32"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/altessa-s/rmdoc-go"
@@ -34,6 +36,7 @@ func TestPackRefuses(t *testing.T) {
 	}{
 		{nil, rmdoc.StatusEmptyArchive},
 		{[]rmdoc.File{}, rmdoc.StatusEmptyArchive},
+		{make([]rmdoc.File, 1<<16), rmdoc.StatusArchiveTooLarge},
 		{[]rmdoc.File{{Name: "a/b/c"}}, rmdoc.StatusInvalidName},
 		{[]rmdoc.File{{Name: "x.rm"}, {Name: "x.rm"}}, rmdoc.StatusDuplicateName},
 		// Canonically equivalent: é precomposed, and e with a combining acute.
@@ -43,6 +46,33 @@ func TestPackRefuses(t *testing.T) {
 		_, err := rmdoc.Pack(tt.files)
 		wantStatus(t, err, tt.want)
 	}
+}
+
+func TestDrivePrefixedName(t *testing.T) {
+	const name = "C:/data"
+
+	t.Run("Pack", func(t *testing.T) {
+		_, err := rmdoc.Pack([]rmdoc.File{{Name: name}})
+		wantStatus(t, err, rmdoc.StatusInvalidName)
+	})
+
+	t.Run("OpenReader", func(t *testing.T) {
+		// Pack rejects this name, so build the input with archive/zip.
+		var buf bytes.Buffer
+		w := zip.NewWriter(&buf)
+		if _, err := w.Create(name); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		r, err := rmdoc.OpenReader(buf.Bytes(), nil)
+		if r != nil {
+			defer r.Close()
+		}
+		wantStatus(t, err, rmdoc.StatusInvalidName)
+	})
 }
 
 func TestReadBack(t *testing.T) {
@@ -141,6 +171,22 @@ func TestForEach(t *testing.T) {
 	sameFiles(t, got, document())
 
 	wantStatus(t, r.ForEach(nil, nil), rmdoc.StatusInvalidArgument)
+}
+
+func TestForEachCanEditStoredPayload(t *testing.T) {
+	r := open(t, packed(t), nil)
+	if err := r.ForEach(nil, func(_ rmdoc.Entry, data []byte) error {
+		clear(data)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := r.Unpack(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sameFiles(t, got, document())
 }
 
 func TestForEachReturnsTheCallbacksError(t *testing.T) {
@@ -321,7 +367,11 @@ func TestOpenReaderFile(t *testing.T) {
 	sameFiles(t, got, document())
 
 	_, err = rmdoc.OpenReaderFile(filepath.Join(dir, "missing.rmdoc"), nil)
-	wantStatus(t, err, rmdoc.StatusIO)
+	e := wantError(t, err, rmdoc.StatusIO)
+	if e.Actual != uint64(syscall.ENOENT) || e.Limit != 0 {
+		t.Errorf("missing file: actual %d, limit %d, want %d and 0", e.Actual, e.Limit, uint64(syscall.ENOENT))
+	}
+
 	_, err = rmdoc.OpenReaderFile(dir, nil)
 	wantStatus(t, err, rmdoc.StatusIO)
 	_, err = rmdoc.OpenReaderFile("doc\x00.rmdoc", nil)
@@ -355,6 +405,27 @@ func TestSeedsRead(t *testing.T) {
 		_ = r.Close()
 		if err != nil || len(files) == 0 {
 			t.Errorf("%s: %d files, %v", filepath.Base(path), len(files), err)
+		}
+	}
+}
+
+func BenchmarkPackTooManyFiles(b *testing.B) {
+	files := make([]rmdoc.File, 1<<16)
+	b.ReportAllocs()
+	for b.Loop() {
+		_, err := rmdoc.Pack(files)
+		if !errors.Is(err, rmdoc.ErrArchiveTooLarge) {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkUnpackAll(b *testing.B) {
+	r := open(b, packed(b), nil)
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := r.Unpack(nil); err != nil {
+			b.Fatal(err)
 		}
 	}
 }

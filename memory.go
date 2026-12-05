@@ -6,7 +6,7 @@ package rmdoc
 
 /*
 #include <stdlib.h>
-#include "rmdoc/rmdoc.h"
+#include "rmd_internal.h"
 */
 import "C"
 
@@ -81,13 +81,30 @@ func pinnedBytes(p *runtime.Pinner, b []byte) C.rmd_bytes {
 	return C.rmd_bytes{bytes: (*C.uint8_t)(unsafe.Pointer(&b[0])), size: C.size_t(len(b))}
 }
 
+// allocC uses the library allocator because cgo's C.malloc terminates the
+// process on failure and callers need an ErrOutOfMemory instead.
+func allocC(n C.size_t, what string) (unsafe.Pointer, error) {
+	p := C.rmd_alloc(n)
+	if p == nil {
+		return nil, &Error{Status: StatusOutOfMemory, Message: "C memory for " + what}
+	}
+	return p, nil
+}
+
 // cPath copies a path into C memory as a NUL-terminated string, refusing one
 // that holds a NUL, which C would read as its end. The caller frees it.
 func cPath(path, what string) (*C.char, error) {
 	if strings.IndexByte(path, 0) >= 0 {
 		return nil, errInvalid(what + " holds a NUL byte")
 	}
-	return C.CString(path), nil
+	p, err := allocC(C.size_t(len(path))+1, what)
+	if err != nil {
+		return nil, err
+	}
+
+	copy(unsafe.Slice((*byte)(p), len(path)), path)
+	*(*byte)(unsafe.Add(p, len(path))) = 0
+	return (*C.char)(p), nil
 }
 
 func freePath(p *C.char) {

@@ -9,7 +9,10 @@ package rmdoc
 */
 import "C"
 
-import "runtime"
+import (
+	"math"
+	"runtime"
+)
 
 // Pack writes files into a stored, device-layout archive held in memory, in
 // the order given. It is deterministic: the same files give the same bytes,
@@ -20,6 +23,12 @@ import "runtime"
 // The files are read in place for the length of the call, not copied, and
 // must not be changed while Pack runs.
 func Pack(files []File) ([]byte, error) {
+	// ZIP32 cannot encode a larger list. Reject it before allocating and
+	// pinning one C record per file.
+	if len(files) > math.MaxUint16 {
+		return nil, &Error{Status: StatusArchiveTooLarge, Message: StatusArchiveTooLarge.String()}
+	}
+
 	var pin runtime.Pinner
 	defer pin.Unpin()
 	// Go memory handed to C may hold Go pointers only when they are pinned;

@@ -134,3 +134,31 @@ func TestCallbackFatal(t *testing.T) {
 		t.Fatalf("child = %v: %s", err, out)
 	}
 }
+
+func TestCallbackNilPanic(t *testing.T) {
+	t.Setenv("GODEBUG", "panicnil=1")
+	r := open(t, packed(t), nil)
+	before := rmdoc.LiveHandles()
+	recovered := false
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Errorf("recovered %v, want nil", p)
+				}
+			}()
+			_ = r.ForEach(nil, func(rmdoc.Entry, []byte) error { panic(nil) })
+			t.Error("ForEach returned after panic")
+		}()
+		// A recovered nil panic resumes here. Goexit only runs defers.
+		recovered = true
+	}()
+	<-done
+
+	if !recovered || rmdoc.LiveHandles() != before {
+		t.Fatalf("caller resumed = %t, live handles = %d, want true and %d", recovered, rmdoc.LiveHandles(), before)
+	}
+}
