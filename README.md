@@ -13,9 +13,8 @@ library in Finder.
 ## Requirements
 
 - Go 1.24 or newer, with cgo enabled (`CGO_ENABLED=1`, the default wherever a C compiler is found).
-- A **C23 compiler**: clang 19 or newer, or GCC 13 or newer. Not every compiler that takes a C23 flag is one: the library is written with
-  `nullptr`, typed enums and `constexpr`, which clang 18 does not fully read. Apple's clang in a current Xcode qualifies. MSVC does not, so on
-  Windows that means clang.
+- A C23 compiler: clang 19 or newer, or GCC 13 or newer. The library uses `nullptr`, typed enums and `constexpr`, which clang 18 does not
+  fully read. Apple's clang in a current Xcode qualifies. MSVC does not, so on Windows use clang.
 
 The C is compiled with `-std=c2x`, the one spelling GCC 13, GCC 14 and clang 19 all take. Point `CC` at the compiler when the default one is too
 old:
@@ -90,7 +89,7 @@ if err != nil {
 fmt.Printf("%q\n", pages["a1b2/p1.rm"])
 ```
 
-`ForEach` calls the selector, when there is one, for **every** entry first; then checks the reader's `Limits` against the selected entries; only
+`ForEach` calls the selector, when there is one, for every entry first; then checks the reader's `Limits` against the selected entries; only
 then inflates, checksums and hands over one payload at a time. Skipped payloads are neither inflated nor checked. A payload that fails its CRC-32
 or does not inflate stops the walk, so the body may have seen earlier entries; a budget failure always comes before the first body call.
 
@@ -254,7 +253,7 @@ the error is returned, the panic raised again or `runtime.Goexit` called on the 
 `Close` may be called at any time, even from a callback: reads in flight finish first, and the C reader is released after the last of them. A
 `Writer` serializes its calls with a mutex.
 
-**The whole contract.** All twenty-three functions rmdoc-lib exports are called. The version is held against the C library's own by a test,
+**Coverage.** All twenty-three functions rmdoc-lib exports are called. The version is held against the C library's own by a test,
 and so are the status names.
 
 ## Layout
@@ -278,11 +277,6 @@ GOEXPERIMENT=cgocheck2 go test ./...
 go test -run='^$' -fuzz=FuzzReader -fuzztime=30s .
 go test -run='^$' -fuzz=FuzzName -fuzztime=30s .
 ```
-
-## Bindings
-
-- **[rmdoc-lib](https://github.com/altessa-s/rmdoc-lib)** — the C23 library these bindings compile.
-- **[rmdoc-swift](https://github.com/altessa-s/rmdoc-swift)** — the same container as a Swift package.
 
 ## See also
 
