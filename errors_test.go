@@ -40,19 +40,23 @@ func TestStatusesAreTheLibrarys(t *testing.T) {
 	if rmdoc.StatusCallback != rmdoc.Status(len(want)-1) {
 		t.Fatalf("StatusCallback is %d, want %d", rmdoc.StatusCallback, len(want)-1)
 	}
+
 	for i, w := range want {
 		if got := rmdoc.Status(i).String(); got != w {
 			t.Errorf("Status(%d) = %q, want %q", i, got, w)
 		}
 	}
+
 	for _, s := range []rmdoc.Status{rmdoc.Status(len(want)), -1} {
 		if got := s.String(); got != "unknown status" {
 			t.Errorf("Status(%d) = %q, want unknown", int(s), got)
 		}
 	}
+
 	if len(sentinels) != len(want)-1 {
 		t.Fatalf("%d sentinels for %d failures", len(sentinels), len(want)-1)
 	}
+
 	for i, s := range sentinels {
 		if s.Status != rmdoc.Status(i+1) {
 			t.Errorf("sentinel %d has %v", i, s.Status)
@@ -60,23 +64,29 @@ func TestStatusesAreTheLibrarys(t *testing.T) {
 	}
 }
 
+// TestErrorIs pins that errors.Is matches a wrapped Error to the sentinel of its status only, and
+// that a nil Error matches nothing.
 func TestErrorIs(t *testing.T) {
 	err := fmt.Errorf("wrapped: %w", &rmdoc.Error{Status: rmdoc.StatusIO, Message: "disk"})
 	if !errors.Is(err, rmdoc.ErrIO) {
 		t.Errorf("does not match its sentinel")
 	}
+
 	if errors.Is(err, rmdoc.ErrInvalidName) {
 		t.Errorf("matches another sentinel")
 	}
+
 	var nilErr *rmdoc.Error
 	if nilErr.Is(rmdoc.ErrIO) || rmdoc.ErrIO.Is(nilErr) {
 		t.Errorf("a nil *Error matches")
 	}
+
 	if nilErr.Error() != "rmdoc: <nil>" || nilErr.Unwrap() != nil {
 		t.Errorf("a nil *Error spells %q", nilErr.Error())
 	}
 }
 
+// TestErrorText pins the text of an Error for each combination of status, message, name and cause.
 func TestErrorText(t *testing.T) {
 	tests := []struct {
 		err  *rmdoc.Error

@@ -107,6 +107,7 @@ func cPath(path, what string) (*C.char, error) {
 	return (*C.char)(p), nil
 }
 
+// freePath releases a C string made for a path.
 func freePath(p *C.char) {
 	C.free(unsafe.Pointer(p))
 }
