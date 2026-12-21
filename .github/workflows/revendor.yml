@@ -1,0 +1,109 @@
+# Copyright 2026 ALTESSA SOLUTIONS INC.
+# Use of this source code is governed by an MIT-style license that can be
+# found in the LICENSE file.
+
+name: Re-vendor
+
+# Once a day, and on demand, compare internal/clib with the newest release
+# tag (vX.Y.Z) of rmdoc-lib. A newer release is vendored with
+# scripts/update-clib.sh, vetted and tested here, and pushed to develop as
+# github-actions[bot]. A push made with GITHUB_TOKEN starts no workflow, so
+# CI is then started on develop by hand. A vendored tree that is already at
+# or past the newest release is left alone.
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  revendor:
+    name: Re-vendor rmdoc-lib
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIBRARY: rmdoc-lib
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: develop
+          path: module
+
+      - name: Compare with the newest release
+        id: release
+        run: |
+          set -o pipefail
+          latest=$(git ls-remote --tags --refs "https://github.com/altessa-s/$LIBRARY.git" 'v*' \
+            | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          vendored=$(head -1 module/internal/clib/VERSION)
+          echo "vendored $vendored, newest release ${latest:-none}"
+
+          if [[ -z $latest ]]; then
+            echo "::error::$LIBRARY has no release tag"
+            exit 1
+          fi
+
+          if [[ $latest != "$vendored" ]] &&
+            [[ $(printf '%s\n%s\n' "$vendored" "$latest" | sort -V | tail -1) == "$latest" ]]; then
+            echo "tag=$latest" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.release.outputs.tag
+        with:
+          repository: altessa-s/rmdoc-lib
+          ref: ${{ steps.release.outputs.tag }}
+          path: library
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.release.outputs.tag
+        with:
+          go-version: stable
+          cache: false
+
+      # Version in cgo.go names the vendored release and the tests hold it
+      # to the library's header, so it moves with the tree.
+      - name: Vendor
+        if: steps.release.outputs.tag
+        working-directory: module
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          scripts/update-clib.sh ../library
+          perl -pi -e 's/^const Version = "[^"]+"/const Version = "$ENV{TAG}"/ and s/"v/"/' cgo.go
+
+      - name: Vet and test
+        if: steps.release.outputs.tag
+        working-directory: module
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Push to develop and start CI
+        if: steps.release.outputs.tag
+        working-directory: module
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "nothing changed"
+            exit 0
+          fi
+
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "build: vendor $LIBRARY $TAG"
+          git push origin HEAD:develop
+          gh workflow run ci.yml --ref develop

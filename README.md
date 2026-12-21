@@ -266,6 +266,7 @@ and so are the status names.
 | `clib_digest.h` | Generated: the vendored tag and a digest of `internal/clib`, which a test holds the vendored tree to |
 | `internal/clib/` | The vendored rmdoc-lib: `src/`, `include/rmdoc/`, `miniz/`, its `LICENSE`, third-party notices, the Unicode data licence and the tag it was taken at in `VERSION` |
 | `scripts/update-clib.sh` | Re-vendors rmdoc-lib from a checkout, swapping the tree in whole and rewriting the digest: `scripts/update-clib.sh ../rmdoc-lib` |
+| `.github/workflows/revendor.yml` | Runs daily: when rmdoc-lib has a release tag newer than `VERSION`, vendors it, runs the tests and pushes the result to develop |
 | `testdata/fuzz-seeds/` | Seeds for `FuzzReader`, the archives rmdoc-lib fuzzes from |
 
 miniz is vendored under `internal/clib/miniz/` rather than a `vendor/` directory, because the Go module zip leaves out files below any directory
