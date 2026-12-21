@@ -23,6 +23,7 @@ func goLength(n C.size_t, what string) (int, error) {
 	if uint64(n) > math.MaxInt {
 		return 0, errTooLarge(what)
 	}
+
 	return int(n), nil
 }
 
@@ -37,7 +38,9 @@ func goString(s C.rmd_str, what string) (string, error) {
 }
 
 // goBytes copies a C byte range into Go memory. An empty range answers an
-// empty, non-nil slice, so that a file of no bytes reads as one.
+// empty, non-nil slice, so that a file of no bytes reads as one. That is part
+// of the public contract and differs on purpose from snrender-go's copyBytes,
+// which answers nil for an empty result.
 func goBytes(p *C.uint8_t, size C.size_t, what string) ([]byte, error) {
 	n, err := goLength(size, what)
 	if err != nil {
