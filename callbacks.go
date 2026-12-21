@@ -32,6 +32,9 @@ type visit struct {
 	panicValue any
 	// exited keeps Goexit until the same cleanup has run.
 	exited bool
+	// callbacks is the goroutine the caller's functions run on, started by
+	// the first callback and stopped once C has returned.
+	callbacks callbackRunner
 }
 
 // liveHandles counts calls whose callback state has not yet been released.
@@ -45,25 +48,21 @@ func (v *visit) fail(err error) {
 }
 
 // invoke keeps a callback's panic or exit until C has stopped and released
-// its memory. Only the caller's code runs on the helper goroutine.
+// its memory. Only the caller's code runs on the helper goroutine. Once a
+// callback has ended abnormally, no other one runs.
 func (v *visit) invoke(fn func()) bool {
-	var returned bool
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		func() {
-			defer func() { v.panicValue = recover() }()
-			fn()
-			returned = true
-		}()
-		// Recovery resumes here even with GODEBUG=panicnil=1. Goexit
-		// unwinds the whole goroutine and runs only its defers.
-		v.panicked = !returned
-	}()
-	<-done
+	if v.panicked || v.exited {
+		return false
+	}
 
-	v.exited = !returned && !v.panicked
-	return returned
+	result := v.callbacks.run(fn)
+	v.panicked = result.panicked
+	v.panicValue = result.panicValue
+	// A panic(nil) under GODEBUG=panicnil=1 recovers as nil, so only the
+	// runner's own flag tells it from runtime.Goexit.
+	v.exited = !result.returned && !result.panicked
+
+	return result.returned
 }
 
 // raise panics again with a panic a callback recovered from, now that no C
@@ -88,6 +87,7 @@ func (v *visit) run(call func(handle C.uintptr_t) C.rmd_status) C.rmd_status {
 	h := cgo.NewHandle(v)
 	status := call(C.uintptr_t(h))
 	h.Delete()
+	v.callbacks.stop()
 	liveHandles.Add(-1)
 	v.raise()
 	return status
@@ -155,4 +155,78 @@ func rmdgoBody(handle C.uintptr_t, entry *C.rmd_entry, data *C.uint8_t, size C.s
 		return -1
 	}
 	return 0
+}
+
+// callbackRunner reuses one goroutine for a call's select and body callbacks.
+// Waiting for each answer keeps caller code synchronous without allowing it
+// to unwind a C frame. An abnormal answer ends the worker as well.
+type callbackRunner struct {
+	// jobs carries each callback to the runner's goroutine; closing it ends
+	// the goroutine.
+	jobs chan func()
+	// answers carries back how each callback ended.
+	answers chan callbackResult
+	// stopped is closed once the runner's goroutine has finished.
+	stopped chan struct{}
+}
+
+// callbackResult is how one callback ended: whether it returned, whether it panicked, and the
+// value it panicked with.
+type callbackResult struct {
+	// returned is true when the callback returned normally.
+	returned bool
+	// panicked is true when it panicked, even with a nil value under
+	// GODEBUG=panicnil=1. Neither flag set means runtime.Goexit.
+	panicked bool
+	// panicValue is what it panicked with.
+	panicValue any
+}
+
+// run runs fn on the runner's goroutine, starting it on first use, and returns how fn ended.
+func (r *callbackRunner) run(fn func()) callbackResult {
+	if r.jobs == nil {
+		r.jobs = make(chan func())
+		r.answers = make(chan callbackResult)
+
+		r.stopped = make(chan struct{})
+		go func() {
+			defer close(r.stopped)
+
+			var failure callbackResult
+
+			finished := false
+			defer func() {
+				if !finished {
+					r.answers <- failure
+				}
+			}()
+
+			func() {
+				defer func() { failure.panicValue = recover() }()
+
+				for fn := range r.jobs {
+					fn()
+					fn = nil //nolint:ineffassign // Release borrowed captures before answering.
+
+					r.answers <- callbackResult{returned: true}
+				}
+
+				finished = true
+			}()
+			// Recovery resumes here even for panic(nil). Goexit skips this line.
+			failure.panicked = !finished
+		}()
+	}
+
+	r.jobs <- fn
+
+	return <-r.answers
+}
+
+// stop ends the runner's goroutine and waits for it to finish.
+func (r *callbackRunner) stop() {
+	if r.jobs != nil {
+		close(r.jobs)
+		<-r.stopped
+	}
 }
