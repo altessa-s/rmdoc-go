@@ -33,6 +33,8 @@ func TestBindingAllocationFailure(t *testing.T) {
 		t.Errorf("OpenReader = %v, want failure allocating the archive copy", err)
 	}
 
+	failAllocations()
+
 	_, err = OpenReaderFile(missing, nil)
 	if !errors.Is(err, ErrOutOfMemory) {
 		t.Errorf("OpenReaderFile = %v, want failure allocating the path", err)

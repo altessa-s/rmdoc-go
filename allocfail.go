@@ -12,8 +12,8 @@ package rmdoc
 */
 import "C"
 
-// failAllocations makes every allocation of the vendored C library fail from now on. The failure counter belongs to the
-// calling OS thread, so callers must lock the thread.
+// failAllocations makes the next allocation of the vendored C library fail, once. The hook belongs to the calling OS
+// thread, so callers must lock the thread.
 func failAllocations() { C.rmd_test_fail_after(0) }
 
 // restoreAllocations lets the vendored C library allocate normally again on the calling OS thread.
