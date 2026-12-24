@@ -8,10 +8,20 @@ on:
   push:
     branches: [main, develop]
   pull_request:
+  # The re-vendor workflow starts CI on develop after its push, which by
+  # itself starts no workflow.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
-    name: ${{ matrix.os }} / ${{ matrix.cc }}
+    name: ${{ matrix.os }} / ${{ matrix.cc }} / Go ${{ matrix.go }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -20,15 +30,17 @@ jobs:
         include:
           # GCC 13 is the oldest GCC that reads the vendored C23; 14 is the
           # newest the runner ships.
-          - { os: ubuntu-latest, cc: gcc-13 }
-          - { os: ubuntu-latest, cc: gcc-14 }
-          # The runner's own clang is 18, which does not read the vendored C23.
-          - { os: ubuntu-latest, cc: clang-19 }
-          - { os: macos-latest, cc: clang }
+          - { os: ubuntu-latest, cc: gcc-13, go: '1.24.x' }
+          - { os: ubuntu-latest, cc: gcc-13, go: stable }
+          - { os: ubuntu-latest, cc: gcc-14, go: stable }
+          # Ubuntu's default clang is 18, which does not read the vendored
+          # C23, so clang 19 is installed explicitly.
+          - { os: ubuntu-latest, cc: clang-19, go: stable }
+          - { os: macos-latest, cc: clang, go: stable }
     env:
       CGO_ENABLED: "1"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The distribution's own package first: Ubuntu 24.04 and 26.04 both
       # carry clang 19 beside their default. apt.llvm.org's llvm.sh is only
@@ -49,9 +61,9 @@ jobs:
           echo "CC=${{ matrix.cc }}" >> "$GITHUB_ENV"
           ${{ matrix.cc }} --version | head -1
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: stable
+          go-version: ${{ matrix.go }}
 
       - name: Vet
         run: go vet ./...
@@ -66,21 +78,23 @@ jobs:
         run: go test -tags=rmdoc_allocfail -run=TestBindingAllocationFailure -count=1 ./...
 
       - name: Fuzz the reader briefly
+        if: matrix.go == 'stable'
         run: go test -run='^$' -fuzz=FuzzReader -fuzztime=20s .
 
       - name: Fuzz names briefly
+        if: matrix.go == 'stable'
         run: go test -run='^$' -fuzz=FuzzName -fuzztime=20s .
 
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
       - name: Name the compiler
         run: echo "CC=gcc-14" >> "$GITHUB_ENV"
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
-          version: v2.15
+          version: v2.16

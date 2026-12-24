@@ -217,8 +217,9 @@ func (r *Reader) DocumentIDs() ([]string, error) {
 // runtime.Goexit stops the walk and exits the calling goroutine after the
 // same cleanup, running its deferred functions.
 //
-// Both functions run on separate goroutines, synchronously with ForEach;
-// they do not inherit the calling goroutine's state, such as LockOSThread.
+// Both functions run on a helper goroutine, not the caller's, one call at a
+// time and synchronously with ForEach; they do not inherit the calling
+// goroutine's state, such as LockOSThread.
 func (r *Reader) ForEach(selectFn func(Entry) bool, body func(Entry, []byte) error) error {
 	if body == nil {
 		return errInvalid("ForEach needs a body")

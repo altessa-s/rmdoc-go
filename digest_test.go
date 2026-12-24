@@ -23,8 +23,11 @@ import (
 // Only the Go toolchain is needed, so it runs on Windows too.
 func clibDigest(t *testing.T) string {
 	t.Helper()
+
 	const root = "internal/clib"
+
 	var paths []string
+
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -33,11 +36,14 @@ func clibDigest(t *testing.T) string {
 		if !entry.Type().IsRegular() {
 			return nil
 		}
+
 		relative, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
 		}
+
 		paths = append(paths, "./"+filepath.ToSlash(relative))
+
 		return nil
 	})
 	if err != nil {
@@ -46,14 +52,18 @@ func clibDigest(t *testing.T) string {
 	// The script sorts whole lines, each its path; a path holding a newline
 	// would break both, and the tree holds none.
 	sort.Strings(paths)
+
 	h := sha256.New()
+
 	for _, path := range paths {
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		fmt.Fprintf(h, "%x %s\n", sha256.Sum256(data), path)
 	}
+
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
@@ -68,6 +78,7 @@ func TestVendoredDigest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	want := fmt.Sprintf(`#define RMDOC_GO_CLIB_DIGEST "%s"`, clibDigest(t))
 	if !strings.Contains(string(header), want) {
 		t.Fatalf("clib_digest.h does not hold the digest of internal/clib: want %s; re-run scripts/update-clib.sh", want)

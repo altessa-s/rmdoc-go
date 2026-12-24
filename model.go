@@ -109,6 +109,7 @@ func FormatLimits() Limits {
 	return limitsFromC(C.rmd_limits_format())
 }
 
+// limitsFromC converts C limits to a Limits value.
 func limitsFromC(l C.rmd_limits) Limits {
 	return Limits{
 		MaximumEntryCount:          uint64(l.maximum_entry_count),
@@ -123,6 +124,7 @@ func limitsFromC(l C.rmd_limits) Limits {
 	}
 }
 
+// toC converts the limits to their C layout, or nil when l is nil.
 func (l *Limits) toC() *C.rmd_limits {
 	if l == nil {
 		return nil
@@ -170,6 +172,8 @@ func (e Entry) DocumentID() string {
 	return DocumentID(e.Name)
 }
 
+// entryFromC converts a C archive entry to an Entry. It fails when the name length does not fit an
+// int.
 func entryFromC(e *C.rmd_entry) (Entry, error) {
 	name, err := goString(e.name, "name length")
 	if err != nil {
@@ -186,8 +190,9 @@ func entryFromC(e *C.rmd_entry) (Entry, error) {
 
 // ValidateName reports whether name may be stored in an archive of the given
 // layout: nonempty, well-formed UTF-8 of at most 65,535 bytes, free of control
-// and format characters and backslashes, and a safe relative path. It fails
-// with [ErrInvalidName], or [ErrInvalidArgument] for an unknown layout.
+// and format characters and backslashes, not led by a drive letter and a
+// colon, and a safe relative path. It fails with [ErrInvalidName], or
+// [ErrInvalidArgument] for an unknown layout.
 func ValidateName(name string, layout Layout) error {
 	var pin runtime.Pinner
 	defer pin.Unpin()

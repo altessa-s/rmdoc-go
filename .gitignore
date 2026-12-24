@@ -7,3 +7,6 @@ coverage.*
 .DS_Store
 .idea/
 .vscode/
+
+# Notes an agent hands back; never committed
+HANDBACK.md
